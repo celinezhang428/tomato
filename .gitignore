@@ -1,0 +1,5 @@
+node_modules/
+dist/
+out/
+MinecraftClone-darwin-arm64/
+*.icns

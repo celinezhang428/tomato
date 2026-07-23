@@ -1,0 +1,22 @@
+{
+  "name": "minecraft-clone",
+  "version": "1.0.0",
+  "type": "commonjs",
+  "main": "main.js",
+  "scripts": {
+    "dev": "vite --port 5173",
+    "build": "vite build",
+    "app": "vite build && electron .",
+    "pack": "vite build && electron-packager . MinecraftClone --platform=darwin --arch=arm64 --overwrite --icon=build/icon.icns --ignore=\"(src|node_modules|.git|build)\""
+  },
+  "dependencies": {
+    "simplex-noise": "^4.0.3",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@electron/get": "^5.0.0",
+    "electron": "^33.4.11",
+    "electron-packager": "^17.1.2",
+    "vite": "^6.0.0"
+  }
+}
