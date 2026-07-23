@@ -3,3 +3,4 @@ dist/
 out/
 MinecraftClone-darwin-arm64/
 *.icns
+.DS_Store
