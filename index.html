@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🍅 番茄钟</title>
+  <style>
+    /* ===== 全局重置与基础样式 ===== */
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      /* 渐变背景，营造清新感 */
+      background: linear-gradient(135deg, #ff6b6b, #ee5a24);
+      min-height: 100dvh;               /* 移动端完整视口高度 */
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-family: -apple-system, "Helvetica Neue", "PingFang SC", sans-serif;
+      color: #fff;
+      user-select: none;                /* 防止误触选中文字 */
+    }
+
+    /* ===== 主容器 ===== */
+    .container {
+      text-align: center;
+      padding: 40px 20px;
+      width: 100%;
+      max-width: 360px;                 /* 限制最大宽度，适合手机 */
+    }
+
+    /* ===== 标题 ===== */
+    .title {
+      font-size: 1.4rem;
+      font-weight: 600;
+      letter-spacing: 2px;
+      margin-bottom: 40px;
+      opacity: 0.9;
+    }
+
+    /* ===== 圆形进度环 ===== */
+    .timer-ring {
+      position: relative;
+      width: 260px;
+      height: 260px;
+      margin: 0 auto 40px;
+    }
+
+    .timer-ring svg {
+      transform: rotate(-90deg);         /* 让圆环从顶部开始 */
+      width: 100%;
+      height: 100%;
+    }
+
+    /* 底层灰色圆环（背景轨道） */
+    .ring-bg {
+      fill: none;
+      stroke: rgba(255, 255, 255, 0.2);
+      stroke-width: 8;
+    }
+
+    /* 前景进度圆环 */
+    .ring-progress {
+      fill: none;
+      stroke: #fff;
+      stroke-width: 8;
+      stroke-linecap: round;             /* 圆角端点 */
+      /* stroke-dasharray 和 stroke-dashoffset 控制进度 */
+      transition: stroke-dashoffset 0.5s ease;
+    }
+
+    /* ===== 倒计时数字 ===== */
+    .timer-text {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 3.6rem;
+      font-weight: 700;
+      letter-spacing: 3px;
+      font-variant-numeric: tabular-nums; /* 等宽数字，防止跳动 */
+    }
+
+    /* ===== 状态提示 ===== */
+    .status {
+      font-size: 0.95rem;
+      opacity: 0.75;
+      margin-bottom: 36px;
+      height: 1.4em;
+    }
+
+    /* ===== 按钮区域 ===== */
+    .buttons {
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 50px;
+      padding: 14px 0;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      color: #ee5a24;
+      background: #fff;
+      width: 100px;
+    }
+
+    .btn:active {
+      transform: scale(0.95);           /* 按下缩小反馈 */
+    }
+
+    .btn:hover {
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+    }
+
+    /* 重置按钮用半透明样式区分 */
+    .btn-reset {
+      background: rgba(255, 255, 255, 0.25);
+      color: #fff;
+    }
+
+    /* ===== 完成动画 ===== */
+    @keyframes pulse {
+      0%, 100% { transform: translate(-50%, -50%) scale(1); }
+      50% { transform: translate(-50%, -50%) scale(1.08); }
+    }
+
+    .timer-text.done {
+      animation: pulse 0.6s ease-in-out 3;  /* 跳动 3 次 */
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <div class="title">🍅 番茄钟</div>
+
+    <!-- 圆形进度环 -->
+    <div class="timer-ring">
+      <svg viewBox="0 0 260 260">
+        <circle class="ring-bg" cx="130" cy="130" r="120" />
+        <circle class="ring-progress" id="ringProgress" cx="130" cy="130" r="120" />
+      </svg>
+      <!-- 倒计时数字显示在圆环中央 -->
+      <div class="timer-text" id="timerText">25:00</div>
+    </div>
+
+    <div class="status" id="status">点击「开始」专注学习</div>
+
+    <!-- 操作按钮 -->
+    <div class="buttons">
+      <button class="btn" id="btnStart" onclick="startTimer()">开始</button>
+      <button class="btn" id="btnPause" onclick="pauseTimer()" disabled>暂停</button>
+      <button class="btn btn-reset" id="btnReset" onclick="resetTimer()">重置</button>
+    </div>
+  </div>
+
+  <script>
+    /* ============================
+       番茄钟核心逻辑
+       ============================ */
+
+    // --- 配置 ---
+    // URL 加 ?test 即进入 15 秒测试模式，如 index.html?test
+    const isTest = new URLSearchParams(location.search).has('test');
+    const TOTAL_SECONDS = isTest ? 15 : 25 * 60;
+
+    // --- 状态变量 ---
+    let remaining = TOTAL_SECONDS;       // 剩余秒数
+    let timer = null;                    // setInterval 的引用，用于暂停/清除
+    let isRunning = false;               // 是否正在计时
+
+    // --- DOM 元素 ---
+    const timerText = document.getElementById('timerText');
+    const status = document.getElementById('status');
+    const ringProgress = document.getElementById('ringProgress');
+    const btnStart = document.getElementById('btnStart');
+    const btnPause = document.getElementById('btnPause');
+
+    // --- 提醒音效 ---
+    const alarm = new Audio('13.mp3');
+
+    // --- 进度环参数 ---
+    const CIRCUMFERENCE = 2 * Math.PI * 120; // 圆的周长 = 2πr，r=120
+    ringProgress.style.strokeDasharray = CIRCUMFERENCE;
+    ringProgress.style.strokeDashoffset = 0; // 初始满圈
+
+    /**
+     * 更新界面：将剩余秒数渲染到页面
+     */
+    function updateDisplay() {
+      // 计算 分:秒 并补零
+      const minutes = String(Math.floor(remaining / 60)).padStart(2, '0');
+      const seconds = String(remaining % 60).padStart(2, '0');
+      timerText.textContent = `${minutes}:${seconds}`;
+
+      // 更新圆环进度（剩余比例 → 对应的 offset）
+      const progress = remaining / TOTAL_SECONDS;
+      const offset = CIRCUMFERENCE * (1 - progress);
+      ringProgress.style.strokeDashoffset = offset;
+    }
+
+    /**
+     * 开始计时
+     */
+    function startTimer() {
+      if (isRunning) return;             // 防止重复点击
+      if (remaining <= 0) return;        // 已结束则不启动
+
+      isRunning = true;
+      btnStart.disabled = true;
+      btnPause.disabled = false;
+      status.textContent = '专注中...保持住 💪';
+
+      // 每 1000 毫秒（1秒）执行一次
+      timer = setInterval(function () {
+        remaining--;
+
+        if (remaining <= 0) {
+          // --- 倒计时结束 ---
+          remaining = 0;
+          clearInterval(timer);
+          isRunning = false;
+          btnStart.disabled = true;
+          btnPause.disabled = true;
+          status.textContent = '时间到！休息一下吧 🎉';
+          timerText.classList.add('done');   // 触发跳动动画
+          alarm.play();                     // 播放提醒音效
+        }
+
+        updateDisplay();
+      }, 1000);
+    }
+
+    /**
+     * 暂停计时
+     */
+    function pauseTimer() {
+      clearInterval(timer);              // 停止定时器
+      isRunning = false;
+      btnStart.disabled = false;
+      btnPause.disabled = true;
+      btnStart.textContent = '继续';
+      status.textContent = '已暂停';
+    }
+
+    /**
+     * 重置计时器
+     */
+    function resetTimer() {
+      clearInterval(timer);              // 先停掉正在跑的定时器
+      remaining = TOTAL_SECONDS;         // 恢复初始值
+      isRunning = false;
+      btnStart.disabled = false;
+      btnPause.disabled = true;
+      btnStart.textContent = '开始';
+      status.textContent = '点击「开始」专注学习';
+      timerText.classList.remove('done');
+      updateDisplay();                   // 刷新界面
+    }
+
+    // --- 初始化 ---
+    updateDisplay();
+  </script>
+</body>
+</html>
